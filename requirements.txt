@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+streamlit
+pymupdf
+sentence-transformers
+faiss-cpu
+numpy
+requests
+python-multipart
