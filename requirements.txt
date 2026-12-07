@@ -1,9 +1,4 @@
 fastapi
-uvicorn[standard]
-streamlit
-pymupdf
-sentence-transformers
-faiss-cpu
-numpy
+uvicorn
 requests
 python-multipart
