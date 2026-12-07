@@ -26,9 +26,23 @@ def ask(question: str = Form(...), files: list[UploadFile] = File(...)):
     parts.append({"text":"Question: "+question[:10000]})
     model = os.getenv("GEMINI_MODEL","gemini-2.5-flash")
     try:
-        r = requests.post("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",headers={"x-goog-api-key":key},json={"contents":[{"parts":parts}]},timeout=90)
+        headers = {"x-goog-api-key":key}
+        url = "https://generativelanguage.googleapis.com/v1beta/"
+        r = requests.post(url+"models/"+model+":generateContent",headers=headers,json={"contents":[{"parts":parts}]},timeout=90)
+        if r.status_code == 404:
+            listing = requests.get(url+"models",headers=headers,params={"pageSize":100},timeout=15)
+            if not listing.ok:
+                raise HTTPException(502,"Gemini model discovery failed: HTTP "+str(listing.status_code))
+            names = [m["name"] for m in listing.json().get("models",[]) if "generateContent" in m.get("supportedGenerationMethods",[]) and "gemini" in m["name"] and "flash" in m["name"] and not any(x in m["name"] for x in ("image","audio","tts","live","robotics","embedding"))]
+            names.sort(key=lambda n: ("preview" in n or "experimental" in n or "exp" in n, "lite" in n, n))
+            if not names:
+                raise HTTPException(502,"No compatible Gemini Flash model available for this key")
+            for name in names[:4]:
+                r = requests.post(url+name+":generateContent",headers=headers,json={"contents":[{"parts":parts}]},timeout=90)
+                if r.status_code != 404:
+                    break
         if not r.ok:
-            raise HTTPException(502,"Gemini returned HTTP "+str(r.status_code))
+            raise HTTPException(502,"Gemini returned HTTP "+str(r.status_code)+". Check model access, API key and quota.")
         return {"answer":"".join(p.get("text","") for p in r.json()["candidates"][0]["content"]["parts"])}
     except (requests.RequestException,KeyError,IndexError,ValueError):
         raise HTTPException(502,"Gemini response unavailable")
